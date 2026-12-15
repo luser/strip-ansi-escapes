@@ -160,12 +160,18 @@ where
 {
     fn print(&mut self, c: char) {
         // Just print bytes to the inner writer.
-        self.err = write!(self.writer, "{}", c).err();
+        let result = write!(self.writer, "{}", c);
+        if self.err.is_none() {
+            self.err = result.err();
+        }
     }
     fn execute(&mut self, byte: u8) {
         // We only care about executing linefeeds.
         if byte == b'\n' {
-            self.err = writeln!(self.writer).err();
+            let result = writeln!(self.writer);
+            if self.err.is_none() {
+                self.err = result.err();
+            }
         }
     }
 }
@@ -194,6 +200,30 @@ mod tests {
     #[test]
     fn test_newlines() {
         assert_parsed(b"foo\nbar\n", b"foo\nbar\n");
+    }
+
+
+    #[test]
+    fn test_write_error_is_not_overwritten() {
+        struct FailFirstWrite(bool);
+
+        impl Write for FailFirstWrite {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if self.0 {
+                    self.0 = false;
+                    Err(io::Error::new(io::ErrorKind::Other, "first write failed"))
+                } else {
+                    Ok(buf.len())
+                }
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut writer = Writer::new(FailFirstWrite(true));
+        assert!(writer.write_all(b"first\nsecond\n").is_err());
     }
 
     #[test]
