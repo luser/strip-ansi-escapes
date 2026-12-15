@@ -163,9 +163,10 @@ where
         self.err = write!(self.writer, "{}", c).err();
     }
     fn execute(&mut self, byte: u8) {
-        // We only care about executing linefeeds.
-        if byte == b'\n' {
-            self.err = writeln!(self.writer).err();
+        // Preserve whitespace control characters, but strip other
+        // control characters such as the bell.
+        if matches!(byte, b'\t' | b'\n' | b'\r') {
+            self.err = write!(self.writer, "{}", byte as char).err();
         }
     }
 }
@@ -194,6 +195,11 @@ mod tests {
     #[test]
     fn test_newlines() {
         assert_parsed(b"foo\nbar\n", b"foo\nbar\n");
+    }
+
+    #[test]
+    fn test_tabs_and_carriage_returns() {
+        assert_parsed(b"foo\tbar\r\nbaz\rquux", b"foo\tbar\r\nbaz\rquux");
     }
 
     #[test]
